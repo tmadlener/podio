@@ -28,13 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: LCG_107/x86_64-el9-gcc13-opt
-            cxx-std: 20
-            cmake-args: -DPODIO_RUN_STRACE_TEST=ON
+          # [fork-only] Slimmed down matrix for testing the CVMFS cache
           - platform: dev4/x86_64-el9-gcc15-opt
             cxx-std: 23
-          - platform: dev3/x86_64-el9-clang22-opt
-            cxx-std: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +67,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [el9, ubuntu2404]
+        # [fork-only] Slimmed down matrix for testing the CVMFS cache
+        image: [el9]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
