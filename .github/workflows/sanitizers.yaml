@@ -22,10 +22,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [gcc16, clang22]
+        # [fork-only] Slimmed down matrix for testing the CVMFS cache
+        compiler: [gcc16]
         # Since Leak is usually part of Address, we do not run it separately in
         # CI. Keeping Address and Undefined separate for easier debugging
-        sanitizer: [Thread, Address, Undefined]
+        sanitizer: [Address]
         # Memory sanitizer triggers on almost anything and some of the things
         # are outside our control. Additionally, there seem to be
         # inconsistencies between local and CI runs, so disabling this for now
