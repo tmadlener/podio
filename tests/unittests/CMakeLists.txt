@@ -96,11 +96,16 @@ if (USE_SANITIZER MATCHES "Memory(WithOrigin)?")
   endif()
 else()
   include(Catch)
+  # The build tree has to come first also for discovering the tests. With
+  # RUNPATH (instead of RPATH) the build tree RPATH only applies to the direct
+  # dependencies, and other podio libraries from the environment could be
+  # picked up otherwise
+  set(unittest_ld_library_path ${PROJECT_BINARY_DIR}/src:${PROJECT_BINARY_DIR}/tests:${PODIO_TEST_LD_LIBRARY_PATH})
   catch_discover_tests(unittest_podio
       WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
       TEST_PREFIX "UT_" # make it possible to filter easily with -R ^UT
       TEST_SPEC ${filter_tests} # discover only tests that are known to not fail
-      DL_PATHS ${PODIO_TEST_LD_LIBRARY_PATH} # the build tree is covered by the RPATH
+      DL_PATHS ${unittest_ld_library_path}
         PROPERTIES
         ENVIRONMENT
         PODIO_SIOBLOCK_PATH=${PROJECT_BINARY_DIR}/tests
@@ -109,7 +114,7 @@ else()
         ENVIRONMENT
         ROOT_LIBRARY_PATH=${PROJECT_BINARY_DIR}/tests
         ENVIRONMENT
-        LD_LIBRARY_PATH=${PROJECT_BINARY_DIR}/src:${PROJECT_BINARY_DIR}/tests:${PODIO_TEST_LD_LIBRARY_PATH}
+        LD_LIBRARY_PATH=${unittest_ld_library_path}
       ENVIRONMENT
       LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/lsan_suppressions.txt
       ENVIRONMENT
