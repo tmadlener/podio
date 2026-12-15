@@ -1,4 +1,4 @@
-#--- Determine the library and include paths that the tests need at runtime ----
+#--- Determine the library paths that the tests need at runtime ---------------
 #
 # ROOT (cling) scans every directory on LD_LIBRARY_PATH for shared libraries,
 # rootmap and pcm files. If the tests simply inherit the LD_LIBRARY_PATH of the
@@ -7,16 +7,16 @@
 # all packages, that means several thousand files, which is slow (especially on
 # CVMFS) and also picks up other installations of podio (or other datamodels) in
 # the view. Hence, we construct a targeted LD_LIBRARY_PATH from the (symlink
-# resolved) directories of the libraries that are actually needed, and a
-# targeted ROOT_INCLUDE_PATH from the (symlink resolved) include directories of
-# the dependencies whose headers are included by podio (generated) headers.
+# resolved) directories of the libraries that are actually needed.
 #
 # The library paths are stored in PODIO_TEST_LD_LIBRARY_PATH, which contains
 # only the dependencies. The directories of the podio build tree have to be
-# prepended where it is used. Include directories of dependencies are registered
-# via PODIO_ADD_TEST_INCLUDE_DIRS and picked up by PODIO_SET_TEST_ENV.
+# prepended where it is used.
+#
+# The ROOT_INCLUDE_PATH of the environment is passed on unchanged, since ROOT
+# needs the include directories of its own dependencies to use its modules
 option(PODIO_TEST_ENV_INHERIT_PATHS
-  "Pass the complete LD_LIBRARY_PATH and ROOT_INCLUDE_PATH of the configuring environment on to the tests"
+  "Pass the complete LD_LIBRARY_PATH of the configuring environment on to the tests"
   OFF)
 
 # Get the location of the shared library of the passed imported target (for any
@@ -72,7 +72,7 @@ if(NOT PODIO_TEST_ENV_INHERIT_PATHS)
   find_program(PODIO_LDD_EXECUTABLE ldd)
   mark_as_advanced(PODIO_LDD_EXECUTABLE)
   if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT PODIO_LDD_EXECUTABLE)
-    message(STATUS "Cannot determine the runtime library paths for the tests on this platform, passing on LD_LIBRARY_PATH and ROOT_INCLUDE_PATH of the current environment")
+    message(STATUS "Cannot determine the runtime library paths for the tests on this platform, passing on LD_LIBRARY_PATH of the current environment")
     set(PODIO_TEST_ENV_INHERIT_PATHS ON)
   endif()
 endif()
@@ -118,44 +118,6 @@ else()
   string(REPLACE ";" ":" PODIO_TEST_LD_LIBRARY_PATH "${_podio_dep_lib_dirs}")
 
   message(STATUS "Library paths for the test environment: ${PODIO_TEST_LD_LIBRARY_PATH}")
-endif()
-
-# PODIO_ADD_TEST_INCLUDE_DIRS(<target> <subdir>)
-#   Add the (symlink resolved) include directories of the passed (dependency)
-#   target that contain the <subdir> with its headers to the ROOT_INCLUDE_PATH of
-#   the test environment. In an LCG view, the include directory is a real
-#   directory with symlinks to the header subdirectories of all packages, so we
-#   have to resolve the subdirectory and go one level up again from there. Has
-#   to be called before the tests that need these headers are defined.
-function(PODIO_ADD_TEST_INCLUDE_DIRS target subdir)
-  if(PODIO_TEST_ENV_INHERIT_PATHS)
-    return()
-  endif()
-  get_target_property(include_dirs ${target} INTERFACE_INCLUDE_DIRECTORIES)
-  get_property(registered_dirs GLOBAL PROPERTY PODIO_TEST_ROOT_INCLUDE_DIRS)
-  foreach(dir IN LISTS include_dirs)
-    if(IS_DIRECTORY "${dir}/${subdir}")
-      get_filename_component(real_dir "${dir}/${subdir}" REALPATH)
-      get_filename_component(real_dir "${real_dir}" DIRECTORY)
-      if(NOT real_dir IN_LIST registered_dirs)
-        message(STATUS "Include path for ${target} in the test environment: ${real_dir}")
-        list(APPEND registered_dirs "${real_dir}")
-      endif()
-    endif()
-  endforeach()
-  set_property(GLOBAL PROPERTY PODIO_TEST_ROOT_INCLUDE_DIRS ${registered_dirs})
-endfunction()
-
-# The headers for the dictionaries of the SIO and Arrow backends include headers
-# of these dependencies, which ROOT might have to parse at runtime
-if(ENABLE_SIO)
-  PODIO_ADD_TEST_INCLUDE_DIRS(SIO::sio sio)
-endif()
-if(ENABLE_ARROW)
-  PODIO_ADD_TEST_INCLUDE_DIRS(${PODIO_ARROW_TARGET} arrow)
-  if(ENABLE_PARQUET)
-    PODIO_ADD_TEST_INCLUDE_DIRS(${PODIO_PARQUET_TARGET} parquet)
-  endif()
 endif()
 
 #--- small utility helper function to set a consistent test environment for the passed test
@@ -204,19 +166,13 @@ function(PODIO_SET_TEST_ENV test)
   cmake_parse_arguments(PARSE_ARGV 1 ARG "PYTHON;CLING" "" "")
   # We need to convert this into a list of arguments that can be used as environment variable
   list(JOIN PODIO_IO_HANDLERS " " IO_HANDLERS)
-  if(PODIO_TEST_ENV_INHERIT_PATHS)
-    set(dep_include_path "$ENV{ROOT_INCLUDE_PATH}")
-  else()
-    get_property(dep_include_dirs GLOBAL PROPERTY PODIO_TEST_ROOT_INCLUDE_DIRS)
-    list(JOIN dep_include_dirs ":" dep_include_path)
-  endif()
   set(test_environment
     ROOT_LIBRARY_PATH=${PROJECT_BINARY_DIR}/tests
     LD_LIBRARY_PATH=${PROJECT_BINARY_DIR}/src:${PODIO_TEST_LD_LIBRARY_PATH}
       PYTHONPATH=${PROJECT_SOURCE_DIR}/python:$ENV{PYTHONPATH}
       PODIO_SIOBLOCK_PATH=${PROJECT_BINARY_DIR}/tests
       PODIO_ARROW_PATH=${PROJECT_BINARY_DIR}/tests
-      ROOT_INCLUDE_PATH=${PROJECT_SOURCE_DIR}/tests:${PROJECT_SOURCE_DIR}/include:${dep_include_path}
+      ROOT_INCLUDE_PATH=${PROJECT_SOURCE_DIR}/tests:${PROJECT_SOURCE_DIR}/include:$ENV{ROOT_INCLUDE_PATH}
       SKIP_SIO_TESTS=$<NOT:$<BOOL:${ENABLE_SIO}>>
       IO_HANDLERS=${IO_HANDLERS}
       PODIO_USE_CLANG_FORMAT=${PODIO_USE_CLANG_FORMAT}
